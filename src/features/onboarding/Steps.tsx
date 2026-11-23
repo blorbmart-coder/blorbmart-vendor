@@ -497,6 +497,35 @@ export function StepFulfilment({ store, onChange }: { store: StoreProfile; onCha
           </p>
         </div>
       </div>
+      {store.type !== 'events' && (
+        <div className="mt-3 rounded-[14px] border border-line p-4">
+          <div className="flex items-center gap-3">
+            <Icon name="round/storefront" size={21} color="var(--color-brand)" />
+            <div className="min-w-0 flex-1">
+              <p className="t-h4">Let customers pick up</p>
+              <p className="t-caption-sm mt-1">
+                {store.pickupEnabled
+                  ? 'On · customers can collect from your shop and pay no delivery fee'
+                  : 'Off · every order is delivered by a rider'}
+              </p>
+            </div>
+            <Switch
+              checked={store.pickupEnabled}
+              label="Let customers pick up"
+              onChange={(on) => {
+                haptic.selection()
+                onChange({ ...store, pickupEnabled: on })
+              }}
+            />
+          </div>
+          {store.pickupEnabled && (
+            <p className="t-caption-sm mt-3">
+              The customer comes to the address on your store and shows a 4-digit code. Open the order, tap
+              {' '}<b>Hand over</b>, and type their code. Without it the order cannot be closed, and you are not paid for it.
+            </p>
+          )}
+        </div>
+      )}
     </StepBody>
   )
 }

@@ -19,10 +19,12 @@ function summary(store: StoreProfile, key: SectionKey): string {
       return [store.address, store.city].filter(Boolean).join(', ') || 'Pinned · add the address riders come to'
     case 'hours':
       return weekSummary(store.weeklyHours)
-    case 'fulfilment':
-      return store.minOrder > 0
+    case 'fulfilment': {
+      const prep = store.minOrder > 0
         ? `${store.prepMinutes} min prep · ${money(store.minOrder)} minimum`
         : `${store.prepMinutes} min prep`
+      return store.pickupEnabled ? `${prep} · pick-up on` : prep
+    }
     case 'branding':
       if (store.logoUrl && store.bannerUrl) return 'Logo and cover set'
       return store.logoUrl ? 'Logo set, no cover yet' : 'No logo yet'

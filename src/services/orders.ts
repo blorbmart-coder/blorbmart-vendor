@@ -24,6 +24,21 @@ export const acceptOrder = (orderId: string) => updateStatus(orderId, 'confirmed
  */
 export const markReady = (orderId: string) => updateStatus(orderId, 'ready')
 
+/**
+ * A pick-up order handed over at the counter: the customer shows their
+ * 4-digit code and the vendor types it here. A match closes the order as
+ * delivered and settles the vendor; a wrong code throws the server's sentence
+ * (attempts left, or how long it is locked).
+ */
+export async function handOver(orderId: string, pin: string): Promise<void> {
+  const res = await http(`${BASE}/${encodeURIComponent(orderId)}/collect`, {
+    method: 'POST',
+    body: { pin },
+    auth: true,
+  })
+  if (res.status !== 200) throw new Error(messageOf(res, 'Could not check that code.'))
+}
+
 /** Why a kitchen turned an order down. The backend words each for the customer. */
 export type RejectReason = 'out_of_stock' | 'too_busy' | 'closing' | 'other'
 

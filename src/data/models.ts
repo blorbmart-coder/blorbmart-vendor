@@ -175,6 +175,11 @@ export interface StoreProfile {
   minOrder: number
   deliveryFee: number
   acceptsPreorder: boolean
+  /**
+   * Customers may collect orders themselves, paying no delivery fee. Off until
+   * the vendor turns it on: they hand over by typing the customer's code.
+   */
+  pickupEnabled: boolean
   /** Live on the buyer app. Only true once onboarding finishes. */
   isActive: boolean
   /** The vendor's own open/closed switch, independent of trading hours. */
@@ -292,6 +297,7 @@ export const blankStore: StoreProfile = {
   minOrder: 0,
   deliveryFee: 0,
   acceptsPreorder: false,
+  pickupEnabled: false,
   isActive: false,
   isOpen: true,
   rating: 0,
@@ -340,6 +346,7 @@ export function storeFromDoc(id: string, m: DocumentData): StoreProfile {
     minOrder: asDouble(m.minOrder),
     deliveryFee: asDouble(m.deliveryFee),
     acceptsPreorder: asBool(m.acceptsPreorder),
+    pickupEnabled: m.pickupEnabled === true,
     isActive: asBool(m.isActive),
     isOpen: asBool(m.isOpen, true),
     rating: asDouble(m.rating),
@@ -381,6 +388,7 @@ export function storeToFirestore(s: StoreProfile): DocumentData {
     minOrder: s.minOrder,
     deliveryFee: s.deliveryFee,
     acceptsPreorder: s.acceptsPreorder,
+    pickupEnabled: s.pickupEnabled,
     isActive: s.isActive,
     isOpen: s.isOpen,
     onboardingStep: s.onboardingStep,

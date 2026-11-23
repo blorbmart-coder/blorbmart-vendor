@@ -12,7 +12,7 @@ import { asDate, asDouble, asInt, asString, isRecord, money, timeAgo } from '../
 import { haptic } from '../../lib/haptics'
 import { errorText } from '../../lib/http'
 import { useLiveDocs, type LiveDocs } from '../../lib/useLive'
-import { acceptOrder, markReady, rejectOrder, REJECT_REASONS, type RejectReason } from '../../services/orders'
+import { acceptOrder, handOver, markReady, rejectOrder, REJECT_REASONS, type RejectReason } from '../../services/orders'
 
 /** The stages an order passes through on the vendor's side. */
 type Stage = 'newOrder' | 'preparing' | 'ready' | 'onTheWay' | 'done'
@@ -43,7 +43,7 @@ const STATUSES: Record<Stage, string[]> = {
 const EMPTY_TITLE: Record<Stage, string> = {
   newOrder: 'No new orders',
   preparing: 'Nothing being prepared',
-  ready: 'Nothing waiting for a rider',
+  ready: 'Nothing ready to go out',
   onTheWay: 'Nothing out for delivery',
   done: 'No completed orders yet',
 }
@@ -317,7 +317,19 @@ function OrderCard({ id, data, stage }: { id: string; data: DocumentData; stage:
   const shortId = orderId.replace(/ORD/g, '')
   const note = asString(data.customerNote)
   const lines = (Array.isArray(data.items) ? data.items : []).filter(isRecord)
+  // The customer collects it: no rider comes, and the order closes only when
+  // the vendor types the customer's code (Hand over).
+  const pickup = asString(data.deliveryMethod) === 'pickup'
   const actionLabel = stage === 'newOrder' ? 'Accept order' : stage === 'preparing' ? 'Mark ready' : null
+
+  const handOverOrder = async () => {
+    const done = await showSheet<boolean>((close, setDismissible) => (
+      <HandOverSheet orderId={orderId} shortId={shortId} onDone={close} setDismissible={setDismissible} />
+    ))
+    if (!done) return
+    haptic.medium()
+    toast('Handed over. The order is complete.', { tone: 'success' })
+  }
 
   const advance = async () => {
     setBusy(true)
@@ -326,7 +338,11 @@ function OrderCard({ id, data, stage }: { id: string; data: DocumentData; stage:
       else if (stage === 'preparing') await markReady(orderId)
       haptic.medium()
       toast(
-        stage === 'newOrder' ? 'Order accepted. Start cooking.' : 'Marked ready. A rider is being assigned.',
+        stage === 'newOrder'
+          ? 'Order accepted. Start cooking.'
+          : pickup
+            ? 'Marked ready. The customer has been told to come and collect it.'
+            : 'Marked ready. A rider is being assigned.',
         { tone: 'success' },
       )
     } catch (e) {
@@ -362,6 +378,12 @@ function OrderCard({ id, data, stage }: { id: string; data: DocumentData; stage:
             <Pill label={timeAgo(asDate(data.createdAt))} dense />
           </div>
           <p className="t-body-sm mt-1">{asString(data.customerName, 'Customer')}</p>
+          {pickup && (
+            <p className="t-caption-sm mt-1 inline-flex items-center gap-1 rounded-[8px] bg-appetite-soft px-2 py-1 font-extrabold text-appetite-deep">
+              <Icon name="round/storefront" size={14} />
+              Pick-up · the customer collects it
+            </p>
+          )}
           {/* A scheduled order reaches this tab shortly before its time. The
               kitchen cooks to the customer's time, not to when it came in. */}
           {['scheduled', 'preorder'].includes(asString(data.fulfillmentType)) && asString(data.scheduledLabel) && (
@@ -455,14 +477,100 @@ function OrderCard({ id, data, stage }: { id: string; data: DocumentData; stage:
         </div>
       )}
 
+      {stage === 'ready' && pickup && (
+        <div className="px-4 pb-4">
+          <BlorbButton label="Hand over" icon="round/storefront" size="md" kind="appetite" glow onClick={() => void handOverOrder()} />
+        </div>
+      )}
+
       {stage === 'ready' && (
         <div className="flex items-center bg-brand-softer px-4 py-3">
           <LivePulse size={6} />
           <p className="t-caption-sm flex-1 text-brand-ink">
-            Waiting for a rider. The customer confirms delivery with their PIN.
+            {pickup
+              ? 'Waiting for the customer. Ask for their 4-digit code, then tap Hand over.'
+              : 'Waiting for a rider. The customer confirms delivery with their PIN.'}
           </p>
         </div>
       )}
+    </div>
+  )
+}
+
+/**
+ * The counter handover of a pick-up order. The customer reads out or shows
+ * their 4-digit code; the order closes only on a match, so food never leaves
+ * the counter with someone who did not pay for it. Wrong codes count towards
+ * a lockout on the server, which this sheet reports in its own words.
+ */
+function HandOverSheet({
+  orderId,
+  shortId,
+  onDone,
+  setDismissible,
+}: {
+  orderId: string
+  shortId: string
+  onDone: (value?: boolean) => void
+  setDismissible: SetDismissible
+}) {
+  const [pin, setPin] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const submit = async () => {
+    if (pin.length !== 4 || busy) return
+    setBusy(true)
+    setDismissible(false)
+    setError(null)
+    try {
+      await handOver(orderId, pin)
+      onDone(true)
+    } catch (e) {
+      setError(errorText(e, 'Could not check that code.'))
+      setPin('')
+      setBusy(false)
+      setDismissible(true)
+    }
+  }
+
+  return (
+    <div className="px-5 pb-6 pt-1">
+      <h2 className="t-h2">Hand over #{shortId.length > 6 ? shortId.slice(-6) : shortId}</h2>
+      <p className="t-body mt-1.5">Ask the customer for the 4-digit code on their order page and type it here.</p>
+
+      <input
+        autoFocus
+        value={pin}
+        onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') void submit()
+        }}
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        aria-label="Customer's pick-up code"
+        placeholder="••••"
+        disabled={busy}
+        className="t-h1 mt-5 h-16 w-full rounded-[14px] border border-line-strong bg-surface text-center tabular-nums"
+        style={{ letterSpacing: '0.5em' }}
+      />
+
+      {error && (
+        <p role="alert" className="t-body-sm mt-4 rounded-[12px] bg-danger-soft px-4 py-3 font-semibold text-danger">
+          {error}
+        </p>
+      )}
+
+      <div className="mt-6 flex gap-3">
+        <BlorbButton label="Cancel" kind="outline" size="md" onClick={busy ? null : () => onDone()} />
+        <BlorbButton
+          label="Confirm handover"
+          kind="appetite"
+          size="md"
+          busy={busy}
+          onClick={pin.length === 4 && !busy ? () => void submit() : null}
+        />
+      </div>
     </div>
   )
 }
