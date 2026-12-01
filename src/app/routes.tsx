@@ -30,7 +30,7 @@ const pages = {
 
 type PageKey = keyof typeof pages
 
-const TABS = ['/', '/orders', '/catalogue', '/store']
+const TABS = ['/', '/orders', '/catalogue', '/events', '/store']
 const PUBLIC = ['/login', '/signup']
 
 /** A page that needs a signed-in vendor. Signed out, it goes to sign-in. */
@@ -107,7 +107,9 @@ export const stackKeyOf = (pathname: string) => (TABS.includes(pathname) ? 'shel
 export function parentOf(pathname: string): string | null {
   if (pathname === '/signup') return '/login'
   if (pathname.startsWith('/catalogue/')) return '/catalogue'
-  if (pathname.startsWith('/events/') || pathname === '/scan') return '/catalogue'
+  // Restaurants keep events on their own tab; an organizer is sent on to
+  // /catalogue by the shell, where theirs live.
+  if (pathname.startsWith('/events/') || pathname === '/scan') return '/events'
   if (pathname === '/wallet' || pathname === '/store/details') return '/store'
   if (pathname === '/store/preorders') return '/store/details'
   if (pathname.startsWith('/store/details/')) return '/store/details'

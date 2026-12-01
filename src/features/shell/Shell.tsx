@@ -26,17 +26,18 @@ export function preloadTabs() {
  * the same length for every kind of business, so an index means different
  * things to different vendors.
  */
-export type VendorTab = 'today' | 'orders' | 'catalogue' | 'store'
+export type VendorTab = 'today' | 'orders' | 'catalogue' | 'events' | 'store'
 
 export const TAB_PATH: Record<VendorTab, string> = {
   today: '/',
   orders: '/orders',
   catalogue: '/catalogue',
+  events: '/events',
   store: '/store',
 }
 
 const tabOf = (pathname: string): VendorTab =>
-  pathname === '/orders' ? 'orders' : pathname === '/catalogue' ? 'catalogue' : pathname === '/store' ? 'store' : 'today'
+  pathname === '/orders' ? 'orders' : pathname === '/catalogue' ? 'catalogue' : pathname === '/events' ? 'events' : pathname === '/store' ? 'store' : 'today'
 
 interface TabSpec {
   label: string
@@ -63,7 +64,9 @@ export default function Shell() {
   // An organizer has no Orders tab: nobody orders from them. Tickets are
   // issued instantly and live on the event.
   const places = useMemo<VendorTab[]>(
-    () => (isOrganizer ? ['today', 'catalogue', 'store'] : ['today', 'orders', 'catalogue', 'store']),
+    // A restaurant can run events too (a launch night, a food fair): its
+    // events sit on their own tab beside the menu, so it never has to choose.
+    () => (isOrganizer ? ['today', 'catalogue', 'store'] : ['today', 'orders', 'catalogue', 'events', 'store']),
     [isOrganizer],
   )
 
@@ -73,8 +76,9 @@ export default function Shell() {
   // A store arriving can remove the tab that is open. Today beats a screen
   // that is no longer reachable.
   useEffect(() => {
-    if (!places.includes(tab)) nav.tab('/')
-  }, [places, tab, nav])
+    // An organizer's events live on the catalogue tab.
+    if (!places.includes(tab)) nav.tab(isOrganizer && tab === 'events' ? '/catalogue' : '/')
+  }, [places, tab, nav, isOrganizer])
 
   // "Your store is live", said once, on the dashboard the vendor wanted.
   const welcomed = useRef(false)
@@ -101,7 +105,9 @@ export default function Shell() {
           ? isOrganizer
             ? { label: 'Events', active: 'round/confirmation_number', inactive: 'outlined/confirmation_number' }
             : { label: 'Menu', active: 'round/restaurant_menu', inactive: 'outlined/restaurant_menu' }
-          : { label: 'Store', active: 'round/storefront', inactive: 'outlined/storefront' }
+          : place === 'events'
+            ? { label: 'Events', active: 'round/confirmation_number', inactive: 'outlined/confirmation_number' }
+            : { label: 'Store', active: 'round/storefront', inactive: 'outlined/storefront' }
 
   const screen = (place: VendorTab) =>
     place === 'today' ? (
@@ -114,6 +120,8 @@ export default function Shell() {
       ) : (
         <MenuScreen />
       )
+    ) : place === 'events' ? (
+      <EventsListScreen />
     ) : (
       <ProfileScreen />
     )
